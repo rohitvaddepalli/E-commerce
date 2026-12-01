@@ -4,25 +4,9 @@ import { useSocket } from '../../context/SocketContext';
 import { chatAPI } from '../../services/api';
 import './ChatBox.css';
 
-/**
- * ChatBox — buyer ↔ seller real-time messaging with persistent history.
- *
- * Props:
- *   peerId   {string}  MongoDB _id of the other participant
- *   peerName {string}  Display name of the other participant
- *   onClose  {fn}      Called when user closes the chat
- *
- * Performance improvements:
- *   - Timestamps are formatted once when a message enters state (not on every render).
- *   - Deduplication uses a Set in a useRef for O(1) lookups instead of Array.some O(n²).
- *   - Messages are capped at MAX_MESSAGES to avoid unbounded growth.
- *   - Auto-scroll only fires when the user is already near the bottom of the container.
- */
-
 const MAX_MESSAGES = 200;
-const SCROLL_THRESHOLD = 100; // px from bottom to consider "near bottom"
+const SCROLL_THRESHOLD = 100;
 
-/** Format a timestamp string once; returns a human-readable HH:MM string. */
 function formatTime(isoString) {
     if (!isoString) return '';
     return new Date(isoString).toLocaleTimeString([], {
@@ -31,7 +15,6 @@ function formatTime(isoString) {
     });
 }
 
-/** Enrich a raw message object with a precomputed formatted timestamp. */
 function enrichMessage(msg) {
     return { ...msg, _formattedTime: formatTime(msg.createdAt) };
 }
@@ -44,15 +27,9 @@ const ChatBox = ({ peerId, peerName, onClose }) => {
     const [loadingHistory, setLoadingHistory] = useState(true);
     const endRef = useRef(null);
     const scrollContainerRef = useRef(null);
-
-    // O(1) deduplication: tracks seen message _id values
     const seenIdsRef = useRef(new Set());
-
-    // Deterministic room ID from the two sorted user IDs
-    // Guard: if peerId is missing (product/seller not populated), bail out
     const roomId = peerId ? [user._id, peerId].sort().join('_') : null;
 
-    // Load history once on first mount
     useEffect(() => {
         if (!roomId) return;
         let active = true;
@@ -61,7 +38,6 @@ const ChatBox = ({ peerId, peerName, onClose }) => {
                 const res = await chatAPI.getMessages(roomId);
                 if (active) {
                     const enriched = (res.data.messages || []).map(enrichMessage);
-                    // Seed the seen-ids set from history
                     enriched.forEach((m) => m._id && seenIdsRef.current.add(String(m._id)));
                     setMessages(enriched);
                 }
@@ -77,7 +53,6 @@ const ChatBox = ({ peerId, peerName, onClose }) => {
         };
     }, [roomId]);
 
-    // Join the chat room AND subscribe to incoming messages.
     useEffect(() => {
         if (!socket || !roomId) return;
 
@@ -93,7 +68,6 @@ const ChatBox = ({ peerId, peerName, onClose }) => {
             const enriched = enrichMessage(msg);
             setMessages((prev) => {
                 const next = [...prev, enriched];
-                // Cap total messages to avoid unbounded memory growth
                 return next.length > MAX_MESSAGES ? next.slice(next.length - MAX_MESSAGES) : next;
             });
         };
@@ -102,8 +76,6 @@ const ChatBox = ({ peerId, peerName, onClose }) => {
         return () => socket.off('chat:message', handler);
     }, [socket, roomId]);
 
-    // Auto-scroll to bottom — only when the user is already near the bottom.
-    // This avoids forcing scroll and causing jank when the user has scrolled up.
     useEffect(() => {
         const container = scrollContainerRef.current;
         if (!container) return;
@@ -125,8 +97,6 @@ const ChatBox = ({ peerId, peerName, onClose }) => {
         [draft, connected, socket, roomId]
     );
 
-    // If peerId is not available, show a friendly message instead of crashing
-    // This must be placed after all hooks to obey Rules of Hooks
     if (!peerId) {
         return (
             <div className="chatbox" role="dialog" aria-label="Chat unavailable">

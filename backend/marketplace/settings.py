@@ -1,16 +1,43 @@
 import os
 from pathlib import Path
+from urllib.parse import urlparse
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 load_dotenv(BASE_DIR / '.env')
 
-SECRET_KEY = os.getenv('DJANGO_SECRET_KEY', 'marketplace-django-secret-key-production-replace-12345')
+DEBUG = (
+    os.getenv('NODE_ENV', 'development') != 'production'
+    and os.getenv('DEBUG', 'False').lower() in ('true', '1', 'yes')
+)
 
-DEBUG = os.getenv('NODE_ENV', 'development') != 'production' and os.getenv('DEBUG', 'True') == 'True'
+_DEV_INSECURE_SECRET = 'dev-only-insecure-secret-key-do-not-use-in-prod'
+_PLACEHOLDER_SECRETS = {
+    '',
+    'your_secret_key_here',
+    'your_jwt_secret_key_here',
+    'marketplace-django-secret-key-production-replace-12345',
+}
 
-ALLOWED_HOSTS = ['*']
+SECRET_KEY = os.getenv('DJANGO_SECRET_KEY', '').strip()
+if not DEBUG:
+    if SECRET_KEY in _PLACEHOLDER_SECRETS:
+        raise ImproperlyConfigured('DJANGO_SECRET_KEY must be set to a strong secret in production.')
+elif not SECRET_KEY:
+    SECRET_KEY = _DEV_INSECURE_SECRET
+
+if DEBUG:
+    ALLOWED_HOSTS = ['*']
+else:
+    raw_hosts = os.getenv('ALLOWED_HOSTS', '')
+    ALLOWED_HOSTS = [h.strip() for h in raw_hosts.split(',') if h.strip()]
+    backend_url = os.getenv('BACKEND_URL', '').strip()
+    if backend_url:
+        parsed_host = urlparse(backend_url).hostname
+        if parsed_host and parsed_host not in ALLOWED_HOSTS:
+            ALLOWED_HOSTS.append(parsed_host)
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -71,7 +98,12 @@ REST_FRAMEWORK = {
     'UNAUTHENTICATED_USER': None,
 }
 
-JWT_SECRET_KEY = os.getenv('JWT_SECRET_KEY', SECRET_KEY)
+JWT_SECRET_KEY = os.getenv('JWT_SECRET_KEY', '').strip()
+if not DEBUG:
+    if JWT_SECRET_KEY in _PLACEHOLDER_SECRETS:
+        raise ImproperlyConfigured('JWT_SECRET_KEY must be set to a strong secret in production.')
+elif not JWT_SECRET_KEY:
+    JWT_SECRET_KEY = SECRET_KEY
 
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOW_ALL_ORIGINS = DEBUG
@@ -106,3 +138,16 @@ MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Production security hardening
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = 'DENY'
+
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SECURE_SSL_REDIRECT = os.getenv('SECURE_SSL_REDIRECT', 'True').lower() in ('true', '1', 'yes')
+    SECURE_HSTS_SECONDS = int(os.getenv('SECURE_HSTS_SECONDS', '31536000'))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True

@@ -158,13 +158,11 @@
     fill: #ffffff;
     stroke: #4f46e5;
     stroke-width: 2.5;
-    r: 4;
     transition: all 0.2s;
     cursor: pointer;
 }
 
 .chart-dot:hover {
-    r: 6;
     stroke-width: 3;
     fill: #4f46e5;
 }

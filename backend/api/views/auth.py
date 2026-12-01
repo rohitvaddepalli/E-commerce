@@ -21,7 +21,7 @@ def register(request):
             'message': 'Name, email, and password are required'
         }, status=400)
 
-    if role not in ['customer', 'seller', 'admin']:
+    if role not in ['customer', 'seller']:
         role = 'customer'
 
     if User.objects.filter(email__iexact=email).exists():
