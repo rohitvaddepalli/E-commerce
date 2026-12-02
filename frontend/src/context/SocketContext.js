@@ -11,6 +11,7 @@ export const useSocket = () => {
     return ctx;
 };
 
+const SOCKET_ENABLED = process.env.REACT_APP_ENABLE_SOCKET === 'true';
 const SOCKET_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
 
 export const SocketProvider = ({ children }) => {
@@ -27,7 +28,7 @@ export const SocketProvider = ({ children }) => {
     }, []);
 
     useEffect(() => {
-        if (!isAuthenticated) {
+        if (!SOCKET_ENABLED || !isAuthenticated) {
             // Disconnect if user logs out
             if (socketRef.current) {
                 socketRef.current.disconnect();
