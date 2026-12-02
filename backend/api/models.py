@@ -3,6 +3,34 @@ from django.db import models
 from django.contrib.auth.hashers import make_password, check_password
 
 
+class PostgresArrayOrJSONField(models.JSONField):
+    """Stores JSON in SQLite while remaining compatible with legacy Postgres ARRAY columns."""
+
+    def __init__(self, *args, pg_array=False, **kwargs):
+        self.pg_array = pg_array
+        super().__init__(*args, **kwargs)
+
+    def deconstruct(self):
+        name, path, args, kwargs = super().deconstruct()
+        return name, 'django.db.models.JSONField', args, kwargs
+
+    def from_db_value(self, value, expression, connection):
+        if value is None:
+            return value
+        if isinstance(value, (list, dict)):
+            if isinstance(value, list):
+                return [str(v) if isinstance(v, uuid.UUID) else v for v in value]
+            return value
+        return super().from_db_value(value, expression, connection)
+
+    def get_db_prep_value(self, value, connection, prepared=False):
+        if self.pg_array and connection.vendor == 'postgresql':
+            if value is None:
+                return None
+            return [str(v) for v in value]
+        return super().get_db_prep_value(value, connection, prepared=prepared)
+
+
 class User(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=255)
@@ -16,7 +44,7 @@ class User(models.Model):
     avatar = models.TextField(default='https://api.dicebear.com/7.x/avataaars/svg?seed=default')
     phone = models.CharField(max_length=50, null=True, blank=True)
     address = models.JSONField(default=dict, blank=True)
-    wishlist = models.JSONField(default=list, blank=True)
+    wishlist = PostgresArrayOrJSONField(default=list, blank=True, pg_array=True)
     recently_viewed = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -82,11 +110,11 @@ class Product(models.Model):
     category = models.CharField(max_length=100)
     subcategory = models.CharField(max_length=100, null=True, blank=True)
     brand = models.CharField(max_length=100, null=True, blank=True)
-    images = models.JSONField(default=list, blank=True)
+    images = PostgresArrayOrJSONField(default=list, blank=True, pg_array=True)
     stock = models.IntegerField(default=0)
     rating = models.FloatField(default=0.0)
     review_count = models.IntegerField(default=0)
-    tags = models.JSONField(default=list, blank=True)
+    tags = PostgresArrayOrJSONField(default=list, blank=True, pg_array=True)
     specifications = models.JSONField(default=dict, blank=True)
     variants = models.JSONField(default=list, blank=True)
     low_stock_threshold = models.IntegerField(default=10)
